@@ -1,0 +1,83 @@
+package com.charlie.ai.agent.step03;
+
+
+import com.charlie.ai.agent.Agent;
+import com.charlie.ai.llm.ChatModel;
+
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+public interface ReActAgent extends Agent {
+
+    class Impl implements ReActAgent {
+
+        private final ChatModel model;
+
+        public Impl(ChatModel model) {
+            this.model = model;
+        }
+
+        @Override
+        public String name() {
+            return "Step03 - ReAct 智能体（思考-行动-观察循环）";
+        }
+
+        @Override
+        public String chat(String input) {
+            return "";
+        }
+
+        private String executeTool(String action, String input) {
+            try {
+                return switch (action == null ? "" : action) {
+                    case "get_weather" -> MockWeather.query(input);
+                    case "calculator" -> String.valueOf(calc(input));
+                    case "get_time" -> LocalDateTime.now()
+                            .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+                    default -> "未知工具：" + action;
+                };
+            } catch (Exception e) {
+                return "工具执行失败：" + e.getMessage();
+            }
+        }
+
+        private double calc(String expr) {
+            Matcher m = Pattern.compile("")
+                    .matcher(expr);
+
+            double a = Double.parseDouble(m.group(1));
+            String op = m.group(2);
+            double b = Double.parseDouble(m.group(3));
+
+            return switch (op) {
+                case "+" -> a + b;
+                case "-" -> a - b;
+                case "*" -> a * b;
+                case "/" -> a / b;
+                default -> throw new IllegalArgumentException("不支持的运算符" + op);
+            };
+        }
+
+        private String stripCodeFence(String s) {
+            if (s.startsWith("```")) {
+                s = s.replaceFirst("^```\\w*\\s*", "")
+                        .replaceFirst("```\\s*$", "")
+                        .trim();
+            }
+            return s;
+        }
+    }
+
+    final class MockWeather {
+        private static final Map<String, String> DATA = Map.of("北京", "晴，26°", "上海", "多云，28°");
+
+        public static String query(String city) {
+            String key = (city == null ? "" : city.trim());
+            return DATA.getOrDefault(key, "未收录城市" + key + "数据");
+        }
+
+    }
+}
