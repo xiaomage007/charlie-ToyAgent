@@ -16,6 +16,19 @@ public interface ReActAgent extends Agent {
 
         private final ChatModel model;
 
+        private static final String SYSTEM_PROMPT = """
+                你是一个用 ReAct 模式解决问题的智能体。
+                每一轮只输出一个JSON对象，格式二选一：
+                1. 继续行动: {"thought": "你的思考", "action":"工具名", "action_input": "参数"}
+                2. 给出答案: {"thought": "你的思考", "final":"最终答案"}
+                
+                可用工具:
+                - get_weather(city): 查询城市天气
+                - calculator(expression): 计算四则运算，如 12*8
+                - get_time(): 获取当前时间
+                不要输出 JSON 以为的内容。
+                """;
+
         public Impl(ChatModel model) {
             this.model = model;
         }
@@ -27,6 +40,7 @@ public interface ReActAgent extends Agent {
 
         @Override
         public String chat(String input) {
+
             return "";
         }
 
