@@ -2,10 +2,12 @@ package com.charlie.ai.agent.step03;
 
 
 import com.charlie.ai.agent.Agent;
-import com.charlie.ai.llm.ChatModel;
+import com.charlie.ai.llm.*;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -15,6 +17,19 @@ public interface ReActAgent extends Agent {
     class Impl implements ReActAgent {
 
         private final ChatModel model;
+
+        private static final String SYSTEM_PROMPT = """
+                你是一个用 ReAct 模式解决问题的智能体。
+                每一轮只输出一个JSON对象，格式二选一：
+                1. 继续行动: {"thought": "你的思考", "action":"工具名", "action_input": "参数"}
+                2. 给出答案: {"thought": "你的思考", "final":"最终答案"}
+                
+                可用工具:
+                - get_weather(city): 查询城市天气
+                - calculator(expression): 计算四则运算，如 12*8
+                - get_time(): 获取当前时间
+                不要输出 JSON 以为的内容。
+                """;
 
         public Impl(ChatModel model) {
             this.model = model;
@@ -27,7 +42,39 @@ public interface ReActAgent extends Agent {
 
         @Override
         public String chat(String input) {
-            return "";
+
+            List<Message> messages = new ArrayList<>();
+            messages.add(Message.system(SYSTEM_PROMPT));
+            messages.add(Message.user(input));
+
+            for (int step = 1; step < 5; step++) {
+                String raw = model.chat(messages)
+                        .trim();
+                raw = stripCodeFence(raw);
+
+                Object parsed;
+                try {
+                    parsed = Json.parse(raw);
+                } catch (Exception e) {
+                    return raw;
+                }
+
+                String thought = Json.str(parsed, "thought");
+                String fin = Json.str(parsed, "final");
+                if (fin != null) {
+                    return fin;
+                }
+
+                String action = Json.str(parsed, "action");
+                String actionInput = Json.str(parsed, "action_input");
+
+                String observation = executeTool(action, actionInput);
+                messages.add(Message.assistant(raw));
+                messages.add(Message.user("Observation: " + observation));
+
+            }
+
+            return "已达最大步数5，循环终止（生产系统必须有这个保险丝）。";
         }
 
         private String executeTool(String action, String input) {
@@ -79,5 +126,10 @@ public interface ReActAgent extends Agent {
             return DATA.getOrDefault(key, "未收录城市" + key + "数据");
         }
 
+    }
+
+    public static void main(String[] args) {
+        OpenAiChatModel model = Models.openAiOrNull();
+        System.out.println(new Impl(model).chat("北京今天天气怎么样？"));
     }
 }
