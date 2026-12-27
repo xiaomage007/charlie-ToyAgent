@@ -1,4 +1,4 @@
-package com.charlie.ai.agent.step7;
+package com.charlie.ai.agent.step07;
 
 import com.charlie.ai.agent.Agent;
 import com.charlie.ai.llm.ChatModel;
