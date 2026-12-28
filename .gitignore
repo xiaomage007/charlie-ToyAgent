@@ -43,3 +43,6 @@ build/
 ### 本地敏感配置（含真实 API Key，禁止入库） ###
 config.properties
 
+### 本地运行时产物（长时记忆快照等，按环境生成，禁止入库） ###
+runtime/
+
