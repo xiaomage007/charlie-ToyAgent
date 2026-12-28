@@ -10,7 +10,7 @@ public interface ChatModel {
     /**
      * fuzhengwei@anonymous ~ % curl http://127.0.0.1:8777/v1/chat/completions \
      * -H "Content-Type: application/json" \
-     * -H "Authorization: Bearer sk-waliapi-4f8895c43a6c4bc1ae6173fd0915c0e9" \
+     * -H "Authorization: Bearer $LLM_API_KEY" \
      * -d '{
      * "model": "deepseek-v4-flash",
      * "messages": [{"role": "user", "content": "北京天气怎么样？"}],
