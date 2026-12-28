@@ -153,7 +153,8 @@ public interface WikiAgent extends Agent {
     public static void main(String[] args) {
         OpenAiChatModel model = Models.openAiOrNull();
         Impl impl = new Impl(model);
-        System.out.println(impl.chat("怎么配置 API Key？"));
-//        System.out.println(impl.chat("ToyAgent 是零依赖教学项目学习经验"));
+//        System.out.println(impl.chat("怎么配置 API Key？"));
+//        System.out.println(impl.chat("编译：发布流程：每周三灰度，周五全量上线"));
+        System.out.println(impl.chat("发布流程"));
     }
 }
