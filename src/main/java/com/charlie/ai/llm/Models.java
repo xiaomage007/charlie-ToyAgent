@@ -30,6 +30,7 @@ public final class Models {
     }
 
     public static OpenAiChatModel openAiOrNull() {
+        if (apiKey == null || apiKey.isBlank()) return null;
         return new OpenAiChatModel(baseUrl, apiKey, modelName);
     }
 }
