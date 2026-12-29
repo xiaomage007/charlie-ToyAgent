@@ -18,7 +18,7 @@ public record Message(String role, String content, List<ToolCall> toolCalls, Str
     }
 
     public static Message assistant(String content) {
-        return new Message("system", content);
+        return new Message("assistant", content);
     }
 
     /**
@@ -26,6 +26,16 @@ public record Message(String role, String content, List<ToolCall> toolCalls, Str
      */
     public static Message assistantToolCalls(List<ToolCall> toolCalls) {
         return new Message("assistant", "", toolCalls, null);
+    }
+
+    /**
+     * assistant 消息同时携带正文与工具调用请求。
+     * <p>
+     * 多轮工具调用回填时必须使用本方法：模型的这一轮回复（content + tool_calls）
+     * 需要原样进入上下文，后续 tool 消息的 tool_call_id 才找得到对应来源。
+     */
+    public static Message assistantWithToolCalls(String content, List<ToolCall> toolCalls) {
+        return new Message("assistant", content == null ? "" : content, toolCalls, null);
     }
 
     /** 工具结果回填消息：按 tool_call_id 对号入座。 */

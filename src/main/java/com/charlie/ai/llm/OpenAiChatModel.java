@@ -48,18 +48,14 @@ public final class OpenAiChatModel implements ChatModel {
             if (response.statusCode() != 200) {
                 throw new IllegalStateException("模型调用失败 HTTP " + response.statusCode() + ": " + response.body());
             }
-            Object root = Json.parse(response.body());
-            Object choices = ((Map<?, ?>) root).get("choices");
-            Object first = ((List<?>) choices).get(0);
-            Object message = ((Map<?, ?>) first).get("message");
-
-            return String.valueOf(((Map<?, ?>) message).get("content"));
+            Map<?, ?> message = extractMessage(response.body());
+            Object contentObj = message.get("content");
+            return contentObj == null ? "" : String.valueOf(contentObj);
         } catch (IOException | InterruptedException e) {
             throw new RuntimeException(e);
         }
 
     }
-
     //{
     //    "choices": [
     //        {
@@ -134,17 +130,14 @@ public final class OpenAiChatModel implements ChatModel {
                 throw new IllegalStateException("模型调用失败 HTTP " + response.statusCode() + ": " + response.body());
             }
 
-            Object root = Json.parse(response.body());
-            Object choices = ((Map<?, ?>) root).get("choices");
-            Object first = ((List<?>) choices).get(0);
-            Object message = ((Map<?, ?>) first).get("message");
+            Map<?, ?> message = extractMessage(response.body());
 
-            Object contentObj = ((Map<?, ?>) message).get("content");
+            Object contentObj = message.get("content");
             String content = contentObj == null ? "" : String.valueOf(contentObj);
 
             List<ToolCall> toolCalls = new ArrayList<>();
 
-            Object rawCalls = ((Map<?, ?>) message).get("tool_calls");
+            Object rawCalls = message.get("tool_calls");
             if (rawCalls instanceof List<?> list) {
                 for (Object item : list) {
                     Map<?, ?> call = (Map<?, ?>) item;
@@ -159,6 +152,54 @@ public final class OpenAiChatModel implements ChatModel {
             throw new RuntimeException(e);
         }
 
+    }
+
+    /**
+     * 解析 chat/completions 响应，抽取 choices[0].message。
+     * <p>
+     * 重要背景：模型网关会把「参数非法 / 工具 id 找不到」这类业务错误包在 HTTP 200 里返回，
+     * 响应体形如 {@code {"choices":null,"base_resp":{"status_code":2013,"status_msg":"..."}}}。
+     * 此时直接对 choices 取 get(0) 只会抛 NPE，把真实错误原因吞掉，
+     * 因此这里统一做防御性解析并把原始响应带进异常信息，方便定位。
+     */
+    private static Map<?, ?> extractMessage(String rawBody) {
+        Object root;
+        try {
+            root = Json.parse(rawBody);
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("模型响应不是合法 JSON: " + rawBody, e);
+        }
+        if (!(root instanceof Map<?, ?> rootMap)) {
+            throw new IllegalStateException("模型响应不是 JSON 对象: " + rawBody);
+        }
+
+        // 兼容两类网关错误：OpenAI 风格 {"error":{...}} 与 MiniMax 风格 {"base_resp":{...}}
+        Object error = rootMap.get("error");
+        if (error instanceof Map<?, ?> errorMap && errorMap.get("message") != null) {
+            throw new IllegalStateException("模型返回错误: " + errorMap.get("message") + "，原始响应: " + rawBody);
+        }
+        Object baseResp = rootMap.get("base_resp");
+        if (baseResp instanceof Map<?, ?> baseMap) {
+            Object statusCode = baseMap.get("status_code");
+            if (statusCode instanceof Number num && num.intValue() != 0) {
+                throw new IllegalStateException("模型返回错误 status_code=" + num.intValue()
+                        + " status_msg=" + baseMap.get("status_msg") + "，原始响应: " + rawBody);
+            }
+        }
+
+        Object choices = rootMap.get("choices");
+        if (!(choices instanceof List<?> list) || list.isEmpty()) {
+            throw new IllegalStateException("模型响应缺少 choices 字段: " + rawBody);
+        }
+        Object first = list.get(0);
+        if (!(first instanceof Map<?, ?> choiceMap)) {
+            throw new IllegalStateException("模型响应 choices[0] 格式非法: " + rawBody);
+        }
+        Object message = choiceMap.get("message");
+        if (!(message instanceof Map<?, ?> messageMap)) {
+            throw new IllegalStateException("模型响应缺少 message 字段: " + rawBody);
+        }
+        return messageMap;
     }
 
     /**
