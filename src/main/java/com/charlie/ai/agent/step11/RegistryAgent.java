@@ -1,12 +1,12 @@
 package com.charlie.ai.agent.step11;
 
 import com.charlie.ai.agent.Agent;
-import com.charlie.ai.llm.ChatModel;
+import com.charlie.ai.llm.*;
 
+import java.text.spi.BreakIteratorProvider;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -19,6 +19,11 @@ public interface RegistryAgent extends Agent {
         private final ToolRegistry registry = new ToolRegistry();
 
         private final Map<String, Runnable> disposers = new HashMap<>();
+
+        private static final String SYSTEM_PROMPT = """
+                你是一个可以调用工具的智能体，可用工具以 tools 字段随请求提供；
+                需要实时数据或精确计算时调用工具，拿到结果后用自然语言回答用户。
+                """;
 
         public Impl(ChatModel model) {
             this.model = model;
@@ -33,12 +38,72 @@ public interface RegistryAgent extends Agent {
 
         @Override
         public String name() {
-            return "";
+            return "Step11 - register";
         }
 
         @Override
         public String chat(String input) {
-            return "";
+            if (input.contains("查看工具") || input.contains("工具清单")) {
+                return "当前注册表中共有 " + registry.size() + " 个工具：\n" + registry.promptCatalog()
+                        + "\n每次对话时，这份清单会经 toolSchema() 组装成 OpenAI tools 字段随请求发给模型"
+                        + " —— 注册即生效，卸载即消失。";
+            }
+
+            if (input.startsWith("卸载：") || input.startsWith("卸载:")) {
+                String name = input.substring(3)
+                                   .trim();
+                Runnable d = disposers.remove(name);
+                if (d == null) {
+                    return "工具 " + name + " 不在注册表中，无法卸载。当前清单：\n" + registry.promptCatalog();
+                }
+                d.run();
+
+                return "已卸载工具 " + name + "。注销器（disposer）就是注册时返回的 Runnable —— "
+                        + "插件停止/卸载时，宿主正是靠它回收工具、系统提示词等注册项。\n当前清单：\n" + registry.promptCatalog()
+                        + "\n下一次请求的 tools 字段里将不再出现这个工具，模型自然调不到它。";
+            }
+
+            List<Message> messages = new ArrayList<>();
+            messages.add(Message.system(SYSTEM_PROMPT));
+            messages.add(Message.user(input));
+
+            for (int round = 1; round <= 5; round++) {
+                ChatResponse reyly = model.chat(messages, registry.toolSchemas());
+                if (!reyly.hasToolCalls()) {
+                    return reyly.content();
+                }
+
+                messages.add(Message.assistantWithToolCalls(reyly.content(), reyly.toolCalls()));
+                for (ToolCall call : reyly.toolCalls()) {
+                    var tool = registry.lookup(call.name());
+
+                    String result;
+                    if (tool.isEmpty()) {
+                        result = "未知工具: " + call.name() + "。可用清单：\n" + registry.promptCatalog();
+                    } else {
+                        try {
+                            Object args = Json.parse(call.argumentsJson() == null ? "{}" : call.argumentsJson());
+                            result = tool.get()
+                                         .execute(toMap(args));
+                        } catch (Exception e) {
+                            result = "工具执行失败: " + e.getMessage();
+                        }
+                    }
+
+                    messages.add(Message.tool(call.id(), result));
+                }
+            }
+
+            return "已达最大工具轮数（" + 5 + "），为防失控提前终止。";
+        }
+
+        @SuppressWarnings("unchecked")
+        private static Map<String, Object> toMap(Object o) {
+            Map<String, Object> map = new HashMap<>();
+            if (o instanceof Map<?, ?> mm) {
+                map.putAll((Map<? extends String, ?>) mm);
+            }
+            return map;
         }
 
         /**
@@ -47,9 +112,9 @@ public interface RegistryAgent extends Agent {
         record WeatherTool() implements ToolDefinition {
 
             private static final Map<String, String> DATA = Map.of(
-                    "北京", "晴，26℃", "上海", "多云，28℃",
-                    "广州", "雷阵雨，31℃", "深圳", "阵雨，30℃",
-                    "杭州", "晴，27℃", "成都", "阴，22℃");
+                    "北京", "晴，-6℃", "上海", "多云，8℃",
+                    "广州", "雷阵雨，11℃", "深圳", "阵雨，12℃",
+                    "杭州", "晴，7℃", "成都", "阴，8℃");
 
             @Override
             public String name() {
@@ -135,5 +200,28 @@ public interface RegistryAgent extends Agent {
                                     .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
             }
         }
+    }
+
+    public static void main(String[] args) {
+        ChatModel model = Models.openAiOrNull();
+        boolean realModel = model != null;
+
+        String input = args.length > 0 ? String.join(" ", args) : "帮我查一下北京天气，然后推荐穿搭";
+
+        Impl agent = new Impl(model);
+        String answer = agent.chat(input);
+
+        System.out.println("[模型] " + (realModel
+                ? "真实 LLM（OpenAI 兼容协议，配置见 config.properties）"
+                : "Mock 演示模型（未检测到可用 LLM 配置，回退到离线演示）"));
+        System.out.println("[输入] " + input);
+
+        // 注册表里现在有什么，模型在 tools 字段里就能看到什么 —— 这就是本场景的主角
+        System.out.println("\n[注册表] 当前注册的工具（即随请求发出的 tools 清单）：");
+        System.out.println(agent.registry.promptCatalog()
+                                         .trim()
+                                         .replaceAll("(?m)^- ", "  · "));
+
+        System.out.println("\n[输出] " + answer);
     }
 }
