@@ -107,7 +107,7 @@ public interface MultiAgent extends Agent {
                 }
             }
             if (!sb.isEmpty()) {
-                sb.setLength(sb.length() - 1);
+                sb.setLength(sb.length() - 2);
             }
             return sb.toString();
         }
